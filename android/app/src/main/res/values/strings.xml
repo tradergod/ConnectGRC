@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ConnectGRC</string>
+    <string name="title_activity_main">ConnectGRC</string>
+    <string name="package_name">com.connectgrc.app</string>
+    <string name="custom_url_scheme">com.connectgrc.app</string>
+</resources>

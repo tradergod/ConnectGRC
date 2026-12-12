@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --grc-bg: #f8fafc;
+    --grc-surface: #ffffff;
+    --grc-ink: #0f172a;
+    --grc-accent: #ff4d2e;
+    --grc-dark-bg: #0b1020;
+    --grc-volt: #ccff00;
+  }
+
+  html,
+  body {
+    background-color: var(--grc-bg);
+    color: var(--grc-ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

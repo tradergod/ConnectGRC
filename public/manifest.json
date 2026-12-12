@@ -1,0 +1,18 @@
+{
+  "name": "ConnectGRC — 구미 러닝 크루",
+  "short_name": "ConnectGRC",
+  "description": "GRC(Gumi Running Crew) 주간 5km/10km 무칩 대회 기록 측정 · 워치 지표 비교 · 크루 피드 앱",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1020",
+  "theme_color": "#FF4D2E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
