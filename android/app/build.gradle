@@ -1,6 +1,12 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+def keystorePropsFile = rootProject.file("keystore.properties")
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+
 android {
     namespace = "com.connectgrc.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -15,10 +21,30 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            def ksFile = System.getenv("CONNECTGRC_KEYSTORE_FILE") ?: keystoreProps['storeFile']
+            def ksPass = System.getenv("CONNECTGRC_KEYSTORE_PASSWORD") ?: keystoreProps['storePassword']
+            def kAlias = System.getenv("CONNECTGRC_KEY_ALIAS") ?: keystoreProps['keyAlias']
+            def kPass = System.getenv("CONNECTGRC_KEY_PASSWORD") ?: keystoreProps['keyPassword']
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword ksPass
+                keyAlias kAlias
+                keyPassword kPass
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
     compileOptions {

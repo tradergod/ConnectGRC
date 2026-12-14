@@ -165,28 +165,43 @@ public class ConnectGrcNativePlugin extends Plugin {
                 }
                 File outFile = new File(dir, fileName);
 
-                URL url = new URL(downloadUrl);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                conn.connect();
-
-                int status = conn.getResponseCode();
-                if (status >= 300 && status < 400) {
-                    String redirect = conn.getHeaderField("Location");
-                    conn.disconnect();
-                    conn = (HttpURLConnection) new URL(redirect).openConnection();
+                String currentUrl = downloadUrl;
+                for (int hop = 0; hop < 5; hop++) {
+                    URL url = new URL(currentUrl);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setRequestProperty("User-Agent", "ConnectGRC-Android-Updater");
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(45000);
                     conn.connect();
+
+                    int status = conn.getResponseCode();
+                    if (status >= 300 && status < 400) {
+                        String redirect = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (redirect == null || redirect.isEmpty()) {
+                            throw new Exception("Redirect location missing");
+                        }
+                        currentUrl = redirect;
+                        continue;
+                    }
+                    if (status != HttpURLConnection.HTTP_OK) {
+                        throw new Exception("HTTP " + status);
+                    }
+                    break;
                 }
 
                 try (InputStream in = conn.getInputStream();
                      FileOutputStream out = new FileOutputStream(outFile)) {
-                    byte[] buf = new byte[8192];
+                    byte[] buf = new byte[16384];
                     int len;
                     while ((len = in.read(buf)) != -1) {
                         out.write(buf, 0, len);
                     }
+                }
+
+                if (!outFile.exists() || outFile.length() < 100_000) {
+                    throw new Exception("다운로드된 APK 파일이 손상되었습니다.");
                 }
 
                 Uri apkUri = FileProvider.getUriForFile(

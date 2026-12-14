@@ -6,8 +6,11 @@ dist/
 .env.local
 data/grc-db.json
 android/local.properties
+android/keystore.properties
 android/.gradle/
 android/build/
 android/app/build/
+*.jks
+*.keystore
 *.apk
 *.log
