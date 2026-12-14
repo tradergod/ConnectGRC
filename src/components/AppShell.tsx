@@ -25,7 +25,11 @@ import {
   STAFF_ROLE_META,
   WATCH_META,
 } from '@/lib/format';
-import { requestGradeVerification, updateMemberGradeAndRole } from '@/lib/client-api';
+import {
+  claimOfficerRoleByCode,
+  requestGradeVerification,
+  updateMemberGradeAndRole,
+} from '@/lib/client-api';
 import { APP_VERSION } from '@/lib/app-config';
 import type { ShoeGrade, StaffRole } from '@/lib/types';
 
@@ -54,6 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [verifyNote, setVerifyNote] = useState('');
+  const [officerCode, setOfficerCode] = useState('');
   const [gradeFeedback, setGradeFeedback] = useState<string | null>(null);
 
   if (loading) {
@@ -97,6 +102,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     else {
       setGradeFeedback(
         `${res.user?.name}님의 신발 등급이 ${SHOE_GRADE_META[shoeGrade].label}(으)로 승인되었습니다!`,
+      );
+      await refresh();
+    }
+  }
+
+  async function handleClaimOfficer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentUser || !officerCode.trim()) return;
+    const res = claimOfficerRoleByCode(currentUser.id, officerCode);
+    if (res.error) setGradeFeedback(res.error);
+    else {
+      setOfficerCode('');
+      setGradeFeedback(
+        `${res.user?.name}님이 ${STAFF_ROLE_META[res.user!.staffRole].label} 계급으로 등록되었습니다!`,
       );
       await refresh();
     }
@@ -560,6 +579,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </button>
                     </div>
                   )}
+                </form>
+              )}
+
+              {currentUser.staffRole === 'member' && (
+                <form
+                  onSubmit={handleClaimOfficer}
+                  className="mt-2.5 border-t border-slate-200 pt-2.5"
+                >
+                  <div className="mb-1 text-[10px] font-bold text-slate-400">
+                    운영진(회장·매니저) 전용 인증 코드 입력
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={officerCode}
+                      onChange={(e) => setOfficerCode(e.target.value)}
+                      placeholder="GRC-MANAGER 또는 GRC-PRESIDENT"
+                      autoCapitalize="characters"
+                      className="flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-indigo-900 px-3 py-1.5 text-[11px] font-black text-white"
+                    >
+                      계급등록
+                    </button>
+                  </div>
                 </form>
               )}
             </div>

@@ -8,6 +8,7 @@ import {
   loadDatabase,
   loginDemoAccount,
   loginRunnerAccount,
+  logoutAccount,
   registerRunnerAccount,
   setSessionUserId,
 } from '@/lib/client-api';
@@ -106,8 +107,10 @@ export function ConnectGrcProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const logout = useCallback(() => {
-    setSessionUserId(null);
+    logoutAccount();
     setSessionUserIdState(null);
+    setDemoMode(false);
+    setDb({ ...loadDatabase() });
   }, []);
 
   const currentUser = sessionUserId ? db?.users.find((u) => u.id === sessionUserId) : undefined;

@@ -21,6 +21,7 @@ import { HeartRateZoneBar } from '@/components/HeartRateZoneBar';
 import { RouteMapSvg } from '@/components/RouteMapSvg';
 import { formatPace, formatSecToDuration, SPORT_META, WATCH_META } from '@/lib/format';
 import { addWorkoutRecord, updateUserWatchProfile } from '@/lib/client-api';
+import { compressImageFile } from '@/lib/image-utils';
 import {
   detectWatchCompanionApps,
   launchWatchCompanionApp,
@@ -55,6 +56,7 @@ export default function WorkoutsPage() {
   const [env, setEnv] = useState<WatchAppEnvironment | null>(null);
   const [syncingWatch, setSyncingWatch] = useState(false);
   const [syncResult, setSyncResult] = useState<HealthConnectSyncResponse | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [bleStatus, setBleStatus] = useState<string | null>(null);
   const [liveBleHr, setLiveBleHr] = useState<number | null>(null);
   const [parsedWatch, setParsedWatch] = useState<ParsedWearableResult | null>(null);
@@ -117,6 +119,7 @@ export default function WorkoutsPage() {
             distanceKm: w.distanceKm,
             avgHr: w.avgHr,
             maxHr: w.maxHr,
+            avgCadence: w.avgCadence,
             calories: w.calories,
             steps: w.steps,
             shareToFeed: false,
@@ -208,14 +211,15 @@ export default function WorkoutsPage() {
     );
   }
 
-  function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setPhotoDataUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file);
+      setPhotoDataUrl(compressed);
+    } catch {
+      setActionNotice('사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.');
+    }
   }
 
   async function handleSaveManual(e: React.FormEvent) {
@@ -379,7 +383,10 @@ export default function WorkoutsPage() {
               <div className="mt-2.5 grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() => openHealthConnectHub()}
+                  onClick={async () => {
+                    const res = await openHealthConnectHub();
+                    setActionNotice(res.message);
+                  }}
                   className="flex items-center justify-center gap-1 rounded-xl border border-emerald-400/30 bg-emerald-500/15 py-2.5 text-[11px] font-bold text-emerald-200"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -388,8 +395,8 @@ export default function WorkoutsPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const opened = await launchWatchCompanionApp(userWatchBrand);
-                    if (!opened) await openHealthConnectHub();
+                    const res = await launchWatchCompanionApp(userWatchBrand);
+                    setActionNotice(res.message);
                   }}
                   className="flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/10 py-2.5 text-[11px] font-bold text-slate-200"
                 >
@@ -405,6 +412,12 @@ export default function WorkoutsPage() {
                   BLE 심박
                 </button>
               </div>
+
+              {actionNotice && (
+                <div className="mt-2.5 rounded-xl border border-slate-700 bg-black/30 px-3 py-2 text-[11px] text-slate-200">
+                  💬 {actionNotice}
+                </div>
+              )}
 
               {(bleStatus || liveBleHr) && (
                 <div className="mt-2.5 flex items-center justify-between rounded-xl bg-black/30 px-3 py-2 text-[11px] text-sky-200">

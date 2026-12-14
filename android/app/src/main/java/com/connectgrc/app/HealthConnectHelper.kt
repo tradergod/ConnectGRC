@@ -31,15 +31,47 @@ object HealthConnectHelper {
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
     )
 
+    fun isSdkAvailable(context: Context): Boolean {
+        return try {
+            HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun createPermissionIntent(context: Context): Intent {
         return PermissionController.createRequestPermissionResultContract()
             .createIntent(context, REQUIRED_PERMISSIONS)
     }
 
-    fun readRecentWorkouts(
+    /** Check whether Health Connect is ready & permission already granted */
+    fun checkPermissionState(
+        context: Context,
+        onState: (String) -> Unit
+    ) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val status = HealthConnectClient.getSdkStatus(context)
+                if (status != HealthConnectClient.SDK_AVAILABLE) {
+                    onState("UNAVAILABLE")
+                    return@launch
+                }
+                val client = HealthConnectClient.getOrCreate(context)
+                val granted = client.permissionController.getGrantedPermissions()
+                val hasExercise = granted.contains(
+                    HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+                )
+                onState(if (hasExercise) "GRANTED" else "NEED_PERMISSION")
+            } catch (e: Exception) {
+                onState("ERROR:" + (e.message ?: "unknown"))
+            }
+        }
+    }
+
+    /** Read actual workouts stored in Android Health Connect over the last [days] days */
+    fun readRecentWorkoutsNow(
         context: Context,
         days: Int,
-        onPermissionNeeded: () -> Unit,
         onResult: (JSObject) -> Unit
     ) {
         CoroutineScope(Dispatchers.IO).launch {
@@ -49,12 +81,11 @@ object HealthConnectHelper {
             result.put("daysScanned", safeDays)
 
             try {
-                val sdkStatus = HealthConnectClient.getSdkStatus(context)
-                if (sdkStatus != HealthConnectClient.SDK_AVAILABLE) {
+                if (!isSdkAvailable(context)) {
                     result.put("status", "unavailable")
                     result.put(
                         "message",
-                        "이 단말에서 Android Health Connect를 사용할 수 없습니다. Google Play에서 'Health Connect'를 설치/업데이트해 주세요."
+                        "이 단말에서 Android Health Connect를 사용할 수 없습니다. Play 스토어에서 '헬스 커넥트'를 설치/업데이트해 주세요."
                     )
                     result.put("workouts", workoutsArray)
                     onResult(result)
@@ -67,11 +98,10 @@ object HealthConnectHelper {
                     HealthPermission.getReadPermission(ExerciseSessionRecord::class)
                 )
                 if (!hasExercisePerm) {
-                    onPermissionNeeded()
                     result.put("status", "permission_required")
                     result.put(
                         "message",
-                        "Health Connect 읽기 권한 요청 화면을 열었습니다. 운동·심박·거리 권한을 허용한 뒤 다시 동기화 버튼을 눌러주세요."
+                        "Health Connect 운동 읽기 권한이 허용되지 않았습니다. 안드로이드 설정 → 헬스 커넥트 → 앱 권한 → ConnectGRC에서 운동·심박·거리 권한을 허용해 주세요."
                     )
                     result.put("workouts", workoutsArray)
                     onResult(result)
@@ -89,7 +119,6 @@ object HealthConnectHelper {
                 )
 
                 for (session in sessionResponse.records) {
-                    val sportType = mapExerciseType(session.exerciseType) ?: continue
                     val durationSec = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60)
                     val sessionRange = TimeRangeFilter.between(session.startTime, session.endTime)
 
@@ -103,6 +132,9 @@ object HealthConnectHelper {
                         } catch (_: Exception) {
                         }
                     }
+
+                    val distanceKm = Math.round((distanceMeters / 1000.0) * 100.0) / 100.0
+                    val sportType = mapExerciseType(session.exerciseType, distanceKm, durationSec) ?: continue
 
                     var avgHr: Int? = null
                     var maxHr: Int? = null
@@ -133,20 +165,27 @@ object HealthConnectHelper {
                     }
 
                     var steps: Long? = null
+                    var estCadence: Int? = null
                     if (granted.contains(HealthPermission.getReadPermission(StepsRecord::class))) {
                         try {
                             val stepRes = client.readRecords(
                                 ReadRecordsRequest(StepsRecord::class, sessionRange)
                             )
                             val sumSteps = stepRes.records.sumOf { it.count }
-                            if (sumSteps > 0) steps = sumSteps
+                            if (sumSteps > 0) {
+                                steps = sumSteps
+                                val mins = durationSec / 60.0
+                                if (mins >= 1.0 && sportType != "weight") {
+                                    val spm = Math.round(sumSteps / mins).toInt()
+                                    if (spm in 80..220) estCadence = spm
+                                }
+                            }
                         } catch (_: Exception) {
                         }
                     }
 
                     val sourcePkg = session.metadata.dataOrigin.packageName
                     val sourceLabel = friendlySourceName(sourcePkg)
-                    val distanceKm = Math.round((distanceMeters / 1000.0) * 100.0) / 100.0
 
                     val obj = JSObject()
                     obj.put("id", "hc_${session.metadata.id}")
@@ -157,6 +196,7 @@ object HealthConnectHelper {
                     obj.put("distanceKm", distanceKm)
                     if (avgHr != null) obj.put("avgHr", avgHr)
                     if (maxHr != null) obj.put("maxHr", maxHr)
+                    if (estCadence != null) obj.put("avgCadence", estCadence)
                     if (calories != null) obj.put("calories", calories)
                     if (steps != null) obj.put("steps", steps)
                     obj.put("sourceApp", sourceLabel)
@@ -167,13 +207,13 @@ object HealthConnectHelper {
                     result.put("status", "empty")
                     result.put(
                         "message",
-                        "최근 ${safeDays}일간 Health Connect에 기록된 달리기/트레일/걷기/웨이트 운동이 없습니다. Garmin Connect 또는 삼성헬스 설정에서 'Health Connect 연동'이 켜져 있는지 확인해 주세요."
+                        "Health Connect 권한은 정상 연결되었으나, 최근 ${safeDays}일간 기록된 운동이 0건입니다. Garmin Connect 또는 삼성헬스 앱의 [설정 → 연결된 앱 → 헬스 커넥트] 쓰기 권한이 켜져 있는지 확인해 주세요."
                     )
                 } else {
                     result.put("status", "synced")
                     result.put(
                         "message",
-                        "Health Connect에서 최근 ${safeDays}일 실제 운동 ${workoutsArray.length()}건을 성공적으로 가져왔습니다."
+                        "Health Connect에서 최근 ${safeDays}일 실제 운동 ${workoutsArray.length()}건을 가져왔습니다!"
                     )
                 }
                 result.put("workouts", workoutsArray)
@@ -187,7 +227,7 @@ object HealthConnectHelper {
         }
     }
 
-    private fun mapExerciseType(type: Int): String? {
+    private fun mapExerciseType(type: Int, distanceKm: Double, durationSec: Long): String? {
         return when (type) {
             ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
             ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "running"
@@ -195,7 +235,16 @@ object HealthConnectHelper {
             ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
             ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
             ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
-            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "weight"
+            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS,
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "weight"
+            ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT -> {
+                if (distanceKm >= 0.5) {
+                    val paceSec = durationSec / distanceKm
+                    if (paceSec > 540) "walking" else "running"
+                } else {
+                    "weight"
+                }
+            }
             else -> null
         }
     }

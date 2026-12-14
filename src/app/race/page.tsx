@@ -614,6 +614,12 @@ export default function RacePage() {
               )}
             </div>
 
+            {gpsStatus === 'error' && (
+              <div className="rounded-2xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
+                ⚠️ GPS 위치 신호를 받지 못하고 있습니다. 휴대폰 위치 권한(정확한 위치)을 허용하거나 실외에서 측정해 주세요.
+              </div>
+            )}
+
             <HoldToFinishButton
               onConfirmFinish={handleConfirmFinish}
               targetReached={targetReached}

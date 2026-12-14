@@ -27,6 +27,7 @@ import {
 } from '@/lib/format';
 import { sortLeaderboard } from '@/lib/race/geo';
 import { addCommentRecord, createFeedPost, toggleFeedReaction } from '@/lib/client-api';
+import { compressImageFile } from '@/lib/image-utils';
 import type { ReactionType } from '@/lib/types';
 
 const REACTION_ITEMS: { key: ReactionType; emoji: string; label: string }[] = [
@@ -59,14 +60,15 @@ export default function FeedPage() {
     [db, currentUser?.id],
   );
 
-  function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handlePhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setPhotoDataUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file);
+      setPhotoDataUrl(compressed);
+    } catch {
+      // ignore invalid image
+    }
   }
 
   async function handleCreatePost(e: React.FormEvent) {

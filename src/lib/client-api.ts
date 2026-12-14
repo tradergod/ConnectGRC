@@ -29,7 +29,9 @@ import type {
   WorkoutSplit,
 } from './types';
 
-const STORAGE_KEY = 'connect_grc_db_v2';
+// Real users DB and Demo DB are STRICTLY ISOLATED so demo mode can NEVER wipe real signed-up users!
+const REAL_STORAGE_KEY = 'connect_grc_db_v2';
+const DEMO_STORAGE_KEY = 'connect_grc_demo_db_v2';
 const SESSION_KEY = 'connect_grc_session_user_id';
 const DEMO_MODE_KEY = 'connect_grc_demo_mode';
 
@@ -106,44 +108,74 @@ export function getStorageMode(): 'supabase' | 'apk_local' {
   return 'apk_local';
 }
 
-export function loadDatabase(): DatabaseState {
-  if (typeof window === 'undefined') {
-    return createEmptyDatabase();
-  }
+function activeStorageKey(): string {
+  return isDemoMode() ? DEMO_STORAGE_KEY : REAL_STORAGE_KEY;
+}
+
+export function loadRealDatabase(): DatabaseState {
+  if (typeof window === 'undefined') return createEmptyDatabase();
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(REAL_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DatabaseState;
       if (parsed && Array.isArray(parsed.users)) {
-        const sessionId = window.localStorage.getItem(SESSION_KEY);
-        // Auto-clean legacy v1.0.0 fake seed data if a real registered user is logged in
-        if (sessionId && !SEED_USER_IDS.has(sessionId) && !isDemoMode()) {
-          const hasLegacySeed =
-            parsed.users.some((u) => SEED_USER_IDS.has(u.id)) ||
-            parsed.races.some((r) => SEED_RACE_IDS.has(r.id));
-          if (hasLegacySeed) {
-            const cleaned = stripSeedData(parsed);
-            saveDatabase(cleaned);
-            return cleaned;
-          }
+        const hasSeed =
+          parsed.users.some((u) => SEED_USER_IDS.has(u.id)) ||
+          parsed.races.some((r) => SEED_RACE_IDS.has(r.id));
+        if (hasSeed) {
+          const cleaned = stripSeedData(parsed);
+          saveRealDatabase(cleaned);
+          return cleaned;
         }
         return parsed;
       }
     }
   } catch {
-    // Fallback to clean empty state
+    // fallback
   }
   const empty = createEmptyDatabase();
-  saveDatabase(empty);
+  saveRealDatabase(empty);
   return empty;
+}
+
+export function saveRealDatabase(db: DatabaseState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(REAL_STORAGE_KEY, JSON.stringify(db));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadDatabase(): DatabaseState {
+  if (typeof window === 'undefined') {
+    return createEmptyDatabase();
+  }
+  if (!isDemoMode()) {
+    return loadRealDatabase();
+  }
+  try {
+    const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as DatabaseState;
+      if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // fallback
+  }
+  const seeded = createSeedDatabase();
+  saveDatabase(seeded);
+  return seeded;
 }
 
 export function saveDatabase(db: DatabaseState): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    window.localStorage.setItem(activeStorageKey(), JSON.stringify(db));
   } catch {
-    // Ignore storage quota errors
+    // ignore storage quota errors
   }
 }
 
@@ -165,8 +197,29 @@ export function setSessionUserId(userId: string | null): void {
   else window.localStorage.removeItem(SESSION_KEY);
 }
 
+/** List real accounts registered on this device (for login convenience, never exposing passwords) */
+export function getRegisteredRealAccounts(): Array<{
+  id: string;
+  name: string;
+  nickname: string;
+  email: string;
+  clubName: string;
+}> {
+  return loadRealDatabase().users.map((u) => ({
+    id: u.id,
+    name: u.name,
+    nickname: u.nickname,
+    email: u.email,
+    clubName: u.clubName,
+  }));
+}
+
+function uid(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 /**
- * Sign up a real runner — strips all fake/demo data so only real user & synced records exist.
+ * Sign up a real runner — saved exclusively to REAL_STORAGE_KEY (zero fake data!).
  * Always starts at 짚신 (straw_sandal) & member role.
  */
 export function registerRunnerAccount(params: {
@@ -181,29 +234,32 @@ export function registerRunnerAccount(params: {
   maxHr?: number;
 }): { user?: User; error?: string } {
   const email = params.email.trim().toLowerCase();
+  const password = params.password.trim();
   const name = params.name.trim();
   const nickname = params.nickname.trim() || name;
   const clubName = params.clubName.trim() || 'GRC (구미 러닝 크루)';
 
-  if (!email || !params.password || !name) {
+  if (!email || !password || !name) {
     return { error: '이메일, 비밀번호, 이름을 모두 입력해 주세요.' };
   }
+  if (password.length < 4) {
+    return { error: '비밀번호는 4자 이상 입력해 주세요.' };
+  }
 
-  // Exit demo mode and keep ONLY real users & real records (zero fake data!)
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(DEMO_MODE_KEY);
   }
-  const db = stripSeedData(loadDatabase());
+  const db = loadRealDatabase();
 
-  if (db.users.some((u) => u.email.toLowerCase() === email)) {
-    return { error: '이미 가입된 이메일입니다. 로그인해 주세요.' };
+  if (db.users.some((u) => u.email.trim().toLowerCase() === email)) {
+    return { error: '이미 가입된 이메일입니다. 기존 회원 로그인 탭에서 로그인해 주세요.' };
   }
 
   const palette = ['#FF4D2E', '#10B981', '#0EA5E9', '#8B5CF6', '#F59E0B', '#EC4899'];
   const newUser: User = {
-    id: `u_${Date.now()}`,
+    id: uid('u'),
     email,
-    password: params.password,
+    password,
     name,
     nickname,
     clubName,
@@ -212,7 +268,7 @@ export function registerRunnerAccount(params: {
     watchBrand: params.watchBrand,
     watchModel: params.watchModel?.trim() || WATCH_META[params.watchBrand].defaultModel,
     watchConnected: false,
-    shoeGrade: 'straw_sandal', // 신규 가입자는 무조건 짚신!
+    shoeGrade: 'straw_sandal',
     staffRole: 'member',
     verificationRequested: false,
     restingHr: params.restingHr || 56,
@@ -222,40 +278,93 @@ export function registerRunnerAccount(params: {
   };
 
   db.users.push(newUser);
-  saveDatabase(db);
+  saveRealDatabase(db);
   setSessionUserId(newUser.id);
   return { user: newUser };
 }
 
-export function loginRunnerAccount(email: string, password: string): { user?: User; error?: string } {
-  const db = loadDatabase();
-  const cleanEmail = email.trim().toLowerCase();
-  const found = db.users.find(
-    (u) => (u.email.toLowerCase() === cleanEmail || u.nickname === email.trim()) && u.password === password,
+/** Login against REAL accounts (always checks REAL_STORAGE_KEY first, trims spaces, supports email/nickname/name) */
+export function loginRunnerAccount(
+  identifier: string,
+  rawPassword: string,
+): { user?: User; error?: string } {
+  const cleanId = identifier.trim().toLowerCase();
+  const cleanPw = rawPassword.trim();
+
+  if (!cleanId || !cleanPw) {
+    return { error: '이메일(또는 이름/닉네임)과 비밀번호를 모두 입력해 주세요.' };
+  }
+
+  const realDb = loadRealDatabase();
+  const matchedUser = realDb.users.find(
+    (u) =>
+      u.email.trim().toLowerCase() === cleanId ||
+      u.nickname.trim().toLowerCase() === cleanId ||
+      u.name.trim().toLowerCase() === cleanId,
   );
-  if (!found) {
-    return { error: '이메일(또는 닉네임)과 비밀번호를 확인해 주세요.' };
+
+  if (!matchedUser) {
+    return {
+      error:
+        realDb.users.length === 0
+          ? '이 기기에 아직 가입된 계정이 없습니다. 먼저 [정식 가입]을 진행해 주세요.'
+          : '가입된 계정을 찾을 수 없습니다. 입력하신 이메일 또는 이름을 확인해 주세요.',
+    };
   }
-  if (!SEED_USER_IDS.has(found.id) && typeof window !== 'undefined') {
+
+  if (matchedUser.password.trim() !== cleanPw) {
+    return {
+      error: '비밀번호가 일치하지 않습니다. 대소문자나 앞뒤 공백을 확인해 주세요.',
+    };
+  }
+
+  if (typeof window !== 'undefined') {
     window.localStorage.removeItem(DEMO_MODE_KEY);
-    const cleaned = stripSeedData(db);
-    saveDatabase(cleaned);
   }
-  setSessionUserId(found.id);
-  return { user: found };
+  setSessionUserId(matchedUser.id);
+  return { user: matchedUser };
 }
 
-/** Explicit opt-in demo login (only if user wants to preview sample data before signing up) */
+/** Reset password for a locally registered standalone account */
+export function resetLocalPassword(
+  email: string,
+  newPassword: string,
+): { ok: boolean; error?: string } {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanPw = newPassword.trim();
+  if (!cleanEmail || cleanPw.length < 4) {
+    return { ok: false, error: '이메일과 4자 이상의 새 비밀번호를 입력해 주세요.' };
+  }
+  const db = loadRealDatabase();
+  const user = db.users.find((u) => u.email.trim().toLowerCase() === cleanEmail);
+  if (!user) {
+    return { ok: false, error: '해당 이메일로 가입된 계정을 찾을 수 없습니다.' };
+  }
+  user.password = cleanPw;
+  saveRealDatabase(db);
+  return { ok: true };
+}
+
+/** Explicit opt-in demo login (strictly isolated in DEMO_STORAGE_KEY — NEVER deletes real accounts!) */
 export function loginDemoAccount(demoUserId: string): { user?: User; error?: string } {
   if (typeof window !== 'undefined') {
     window.localStorage.setItem(DEMO_MODE_KEY, '1');
   }
   const seeded = createSeedDatabase();
-  saveDatabase(seeded);
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(seeded));
+  }
   const found = seeded.users.find((u) => u.id === demoUserId) ?? seeded.users[0];
   if (!found) return { error: '체험 계정을 찾을 수 없습니다.' };
   setSessionUserId(found.id);
   return { user: found };
+}
+
+export function logoutAccount(): void {
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(DEMO_MODE_KEY);
+  }
+  setSessionUserId(null);
 }
 
 export function requestGradeVerification(userId: string, note: string): User | undefined {
@@ -266,6 +375,29 @@ export function requestGradeVerification(userId: string, note: string): User | u
     user.verificationNote = note.trim() || '크루 등급 인증을 신청합니다.';
     return user;
   }).result;
+}
+
+/** Officer elevation code for real club President/Managers (GRC-PRESIDENT / GRC-MANAGER) */
+export function claimOfficerRoleByCode(
+  userId: string,
+  code: string,
+): { user?: User; error?: string } {
+  const clean = code.trim().toUpperCase();
+  let nextRole: StaffRole | null = null;
+  if (clean === 'GRC-PRESIDENT' || clean === 'GRC-회장') nextRole = 'president';
+  else if (clean === 'GRC-MANAGER' || clean === 'GRC-매니저') nextRole = 'manager';
+
+  if (!nextRole) {
+    return { error: '운영진 인증 코드가 올바르지 않습니다. (예: GRC-MANAGER 또는 GRC-PRESIDENT)' };
+  }
+
+  const { result } = mutateDatabase((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return undefined;
+    user.staffRole = nextRole!;
+    return user;
+  });
+  return result ? { user: result } : { error: '계정을 찾을 수 없습니다.' };
 }
 
 export function updateMemberGradeAndRole(params: {
@@ -371,7 +503,6 @@ export function raceAction(
     let race = db.races.find((r) => r.id === raceId);
     const nowIso = new Date().toISOString();
 
-    // Auto-create a real race room on first measurement if none exists yet
     if (!race) {
       race = {
         id: raceId || `race_${Date.now()}`,
@@ -595,7 +726,6 @@ export function addWorkoutRecord(params: {
   photoUrl?: string;
 }): Workout {
   return mutateDatabase((db) => {
-    // Avoid duplicating the exact same synced Health Connect workout ID
     if (params.id) {
       const existing = db.workouts.find((w) => w.id === params.id);
       if (existing) return existing;
@@ -608,7 +738,6 @@ export function addWorkoutRecord(params: {
         ? 0
         : Math.round(params.durationSec / distanceKm);
 
-    // Only keep real routePoints if provided (never fabricate fake GPS tracks for real watch sync!)
     const routePoints =
       params.routePoints && params.routePoints.length >= 2
         ? params.routePoints
