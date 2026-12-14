@@ -8,6 +8,10 @@ export const metadata: Metadata = {
   description:
     'GRC(Gumi Running Crew) 주간 5km/10km 무칩 대회 기록 측정, 가민·삼성워치 심박/케이던스 비교 분석, 크루 현황판 및 인스타형 피드 앱',
   manifest: '/manifest.json',
+  icons: {
+    icon: '/icon-192.png',
+    apple: '/icon-512.png',
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

@@ -156,9 +156,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="space-y-4">
             {/* Brand */}
             <Link href="/" className="flex items-center gap-2.5 px-1">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF4D2E] to-orange-500 text-sm font-black tracking-tighter text-white shadow-md">
-                GRC
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon-192.png"
+                alt="GRC"
+                className="h-10 w-10 shrink-0 rounded-2xl object-cover shadow-md"
+              />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-base font-black tracking-tight">ConnectGRC</span>
@@ -324,9 +327,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             }`}
           >
             <Link href="/" className="flex min-w-0 items-center gap-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF4D2E] to-orange-500 text-xs font-black tracking-tighter text-white shadow-sm">
-                GRC
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icon-192.png"
+                alt="GRC"
+                className="h-8 w-8 shrink-0 rounded-xl object-cover shadow-sm"
+              />
               <div className="min-w-0">
                 <div className="flex items-center gap-1">
                   <span className="text-sm font-extrabold tracking-tight">ConnectGRC</span>

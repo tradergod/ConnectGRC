@@ -105,9 +105,12 @@ export function AuthOnboardingScreen() {
       <div className="mx-auto w-full max-w-[430px] space-y-5 md:grid md:max-w-4xl md:grid-cols-12 md:items-center md:gap-8 md:space-y-0">
         {/* Left Brand & Grade Info Pane */}
         <div className="text-center md:col-span-5 md:text-left">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF4D2E] to-orange-500 text-lg font-black tracking-tighter text-white shadow-lg ring-4 ring-[#FF4D2E]/25 md:mx-0">
-            GRC
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icon-512.png"
+            alt="GRC"
+            className="mx-auto h-16 w-16 rounded-2xl object-cover shadow-lg ring-4 ring-[#FF4D2E]/25 md:mx-0"
+          />
           <h1 className="mt-3 text-2xl font-black tracking-tight md:text-3xl">ConnectGRC</h1>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-300 md:text-sm">
             구미 러닝 크루 무칩 5K/10K 대회 · 스마트워치 연동 · 소셜 러닝 플랫폼
