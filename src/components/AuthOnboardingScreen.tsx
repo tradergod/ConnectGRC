@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, LogIn, ShieldCheck, UserPlus, Users, Watch } from 'lucide-react';
 import { APP_VERSION, PRESET_CLUBS } from '@/lib/app-config';
-import { SHOE_GRADE_META, STAFF_ROLE_META, WATCH_META } from '@/lib/format';
+import { SHOE_GRADE_META, SHOE_GRADE_ORDER, WATCH_META } from '@/lib/format';
 import { useConnectGrc } from './ConnectGrcProvider';
 import type { WatchBrand } from '@/lib/types';
 
@@ -17,7 +17,7 @@ const WATCH_OPTIONS: WatchBrand[] = [
 ];
 
 export function AuthOnboardingScreen() {
-  const { db, login, signup } = useConnectGrc();
+  const { login, loginDemo, signup } = useConnectGrc();
   const [tab, setTab] = useState<'signup' | 'login'>('signup');
 
   // Signup form
@@ -68,25 +68,43 @@ export function AuthOnboardingScreen() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#0B1020] via-[#121A32] to-[#0B1020] px-4 py-6 text-white">
-      <div className="mx-auto max-w-[430px] space-y-5">
-        {/* Brand Hero */}
-        <div className="text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF4D2E] to-orange-500 text-lg font-black tracking-tighter text-white shadow-lg ring-4 ring-[#FF4D2E]/25">
+    <div className="min-h-screen bg-gradient-to-b from-[#0B1020] via-[#121A32] to-[#0B1020] px-4 py-6 text-white md:flex md:items-center md:justify-center md:px-8">
+      {/* Adaptive container: single column on folded phone, 2-pane landscape card on unfolded Fold8/tablet */}
+      <div className="mx-auto w-full max-w-[430px] space-y-5 md:grid md:max-w-4xl md:grid-cols-12 md:items-center md:gap-8 md:space-y-0">
+        {/* Left Brand & Grade Info Pane */}
+        <div className="text-center md:col-span-5 md:text-left">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF4D2E] to-orange-500 text-lg font-black tracking-tighter text-white shadow-lg ring-4 ring-[#FF4D2E]/25 md:mx-0">
             GRC
           </div>
-          <h1 className="mt-3 text-2xl font-black tracking-tight">ConnectGRC</h1>
-          <p className="mt-1 text-xs text-slate-300">
-            구미 러닝 크루 무칩 5K/10K 대회 · 워치 자동연동 · 소셜 러닝
+          <h1 className="mt-3 text-2xl font-black tracking-tight md:text-3xl">ConnectGRC</h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-300 md:text-sm">
+            구미 러닝 크루 무칩 5K/10K 대회 · 스마트워치 연동 · 소셜 러닝 플랫폼
           </p>
-          <span className="mt-2 inline-block rounded-full bg-[#CCFF00]/15 px-3 py-0.5 text-[10px] font-black text-[#CCFF00]">
+          <span className="mt-2.5 inline-block rounded-full bg-[#CCFF00]/15 px-3 py-0.5 text-[10px] font-black text-[#CCFF00]">
             Android APK v{APP_VERSION}
           </span>
+
+          {/* Extra info visible on unfolded Fold8 / Tablet */}
+          <div className="mt-6 hidden space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4 md:block">
+            <div className="text-xs font-black text-[#CCFF00]">러너 신발 등급 & 운영 계급</div>
+            <div className="grid grid-cols-2 gap-2">
+              {SHOE_GRADE_ORDER.map((g) => (
+                <div key={g} className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+                  <div className="text-sm font-black">
+                    {SHOE_GRADE_META[g].emoji} {SHOE_GRADE_META[g].label}
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-slate-400">{SHOE_GRADE_META[g].desc}</div>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              정식 가입 시 가상 데이터 없이 <strong className="text-white">본인의 실제 워치·대회 데이터</strong>만 깔끔하게 기록됩니다.
+            </p>
+          </div>
         </div>
 
-        {/* Auth Card */}
-        <div className="rounded-3xl bg-white p-5 text-slate-900 shadow-2xl">
-          {/* Tabs */}
+        {/* Right Auth Card */}
+        <div className="rounded-3xl bg-white p-5 text-slate-900 shadow-2xl md:col-span-7 md:p-6">
           <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold">
             <button
               type="button"
@@ -99,7 +117,7 @@ export function AuthOnboardingScreen() {
               }`}
             >
               <UserPlus className="h-3.5 w-3.5" />
-              최초 가입 (온보딩)
+              정식 가입 (온보딩)
             </button>
             <button
               type="button"
@@ -124,16 +142,14 @@ export function AuthOnboardingScreen() {
 
           {tab === 'signup' ? (
             <form onSubmit={handleSignupSubmit} className="mt-4 space-y-4">
-              {/* Grade Policy Banner */}
               <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-[11px] text-amber-950">
-                <div className="font-extrabold">🩴 신규 가입자 등급 안내</div>
+                <div className="font-extrabold">🩴 신규 가입 안내 (실제 데이터 전용 모드)</div>
                 <p className="mt-1 leading-relaxed text-amber-900">
-                  최초 가입 시 <strong>🩴 짚신</strong> 등급으로 시작하며, 매니저/회장 인증을 통해{' '}
-                  <strong>👟 운동화 → 🏃 조깅화 → ⚡ 레이싱화</strong>로 승급됩니다.
+                  최초 가입 시 <strong>🩴 짚신</strong> 등급으로 시작하며, 가상 샘플 없이{' '}
+                  <strong>실제 연동한 워치·대회 기록</strong>만 표시됩니다.
                 </p>
               </div>
 
-              {/* 1. User Info */}
               <div className="space-y-2">
                 <div className="text-xs font-black text-slate-800">1. 러너 기본 정보</div>
                 <div className="grid grid-cols-2 gap-2">
@@ -172,7 +188,6 @@ export function AuthOnboardingScreen() {
                 />
               </div>
 
-              {/* 2. Club Selection */}
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-black text-slate-800">
                   <Users className="h-3.5 w-3.5 text-[#FF4D2E]" />
@@ -217,13 +232,12 @@ export function AuthOnboardingScreen() {
                 )}
               </div>
 
-              {/* 3. Smartwatch Selection */}
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-black text-slate-800">
                   <Watch className="h-3.5 w-3.5 text-sky-600" />
                   <span>3. 연동할 스마트워치 선택</span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   {WATCH_OPTIONS.map((brand) => {
                     const meta = WATCH_META[brand];
                     const active = watchBrand === brand;
@@ -262,7 +276,7 @@ export function AuthOnboardingScreen() {
                 className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#FF4D2E] py-3.5 text-sm font-black text-white shadow-lg hover:bg-orange-600"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                <span>가입 완료하고 🩴 짚신으로 시작하기</span>
+                <span>정식 가입하고 🩴 짚신으로 시작하기</span>
               </button>
             </form>
           ) : (
@@ -273,7 +287,7 @@ export function AuthOnboardingScreen() {
                   type="text"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="president@grc.kr"
+                  placeholder="가입한 이메일 입력"
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs focus:border-[#FF4D2E] focus:outline-none"
                   required
                 />
@@ -296,35 +310,27 @@ export function AuthOnboardingScreen() {
                 로그인
               </button>
 
-              {/* Quick Demo Crew Account Buttons */}
+              {/* Opt-in Demo Preview ONLY (completely separated from real accounts) */}
               <div className="mt-4 border-t border-slate-100 pt-3">
-                <div className="mb-2 flex items-center gap-1 text-[11px] font-extrabold text-slate-500">
-                  <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
-                  <span>GRC 체험 계정 빠른 로그인 (계급·등급별 확인)</span>
+                <div className="mb-2 flex items-center gap-1 text-[11px] font-bold text-slate-400">
+                  <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
+                  <span>가입 전 샘플 화면만 미리 둘러보기 (체험 모드)</span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(db?.users ?? []).slice(0, 6).map((u) => {
-                    const grade = SHOE_GRADE_META[u.shoeGrade];
-                    const staff = STAFF_ROLE_META[u.staffRole];
-                    return (
-                      <button
-                        key={u.id}
-                        type="button"
-                        onClick={() => login(u.email, u.password)}
-                        className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-left hover:border-[#FF4D2E]/50 hover:bg-orange-50/40"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-extrabold text-slate-900">{u.name}</span>
-                          <span className="text-[10px]">
-                            {u.staffRole !== 'member' ? `${staff.emoji}${staff.label}` : `${grade.emoji}${grade.label}`}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 truncate text-[10px] text-slate-400">
-                          {WATCH_META[u.watchBrand].label}
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => loginDemo('u_minjun')}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    👑 회장 체험 모드
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => loginDemo('u_seoyeon')}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    🏃 일반회원 체험 모드
+                  </button>
                 </div>
               </div>
             </form>

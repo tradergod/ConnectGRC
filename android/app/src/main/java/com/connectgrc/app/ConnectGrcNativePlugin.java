@@ -29,7 +29,7 @@ public class ConnectGrcNativePlugin extends Plugin {
                 .getPackageManager()
                 .getPackageInfo(getContext().getPackageName(), 0);
             JSObject ret = new JSObject();
-            ret.put("versionName", info.versionName != null ? info.versionName : "1.0.0");
+            ret.put("versionName", info.versionName != null ? info.versionName : "1.0.1");
             long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
                 ? info.getLongVersionCode()
                 : info.versionCode;
@@ -43,12 +43,38 @@ public class ConnectGrcNativePlugin extends Plugin {
     @PluginMethod
     public void checkWatchApps(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("healthConnectInstalled", isPackageInstalled("com.google.android.apps.healthdata"));
+        ret.put("healthConnectInstalled", isPackageInstalled("com.google.android.apps.healthdata") || Build.VERSION.SDK_INT >= 34);
         ret.put("garminInstalled", isPackageInstalled("com.garmin.android.apps.connectmobile"));
         ret.put("samsungHealthInstalled", isPackageInstalled("com.sec.android.app.shealth"));
         ret.put("galaxyWearableInstalled", isPackageInstalled("com.samsung.android.app.watchmanager"));
         ret.put("stravaInstalled", isPackageInstalled("com.strava"));
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void readHealthConnectWorkouts(PluginCall call) {
+        int days = call.getInt("days", 30);
+        HealthConnectHelper.INSTANCE.readRecentWorkouts(
+            getContext(),
+            days,
+            () -> {
+                if (getActivity() != null) {
+                    getActivity().runOnUiThread(() -> {
+                        try {
+                            Intent permIntent = HealthConnectHelper.INSTANCE.createPermissionIntent(getContext());
+                            getActivity().startActivity(permIntent);
+                        } catch (Exception e) {
+                            openHealthConnectFallback();
+                        }
+                    });
+                }
+                return kotlin.Unit.INSTANCE;
+            },
+            result -> {
+                call.resolve(result);
+                return kotlin.Unit.INSTANCE;
+            }
+        );
     }
 
     @PluginMethod
@@ -79,11 +105,16 @@ public class ConnectGrcNativePlugin extends Plugin {
     @PluginMethod
     public void openHealthConnectSettings(PluginCall call) {
         JSObject ret = new JSObject();
+        ret.put("opened", openHealthConnectFallback());
+        call.resolve(ret);
+    }
+
+    private boolean openHealthConnectFallback() {
         try {
             Intent intent = new Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS");
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
-            ret.put("opened", true);
+            return true;
         } catch (Exception e) {
             try {
                 Intent fallback = getContext()
@@ -92,15 +123,12 @@ public class ConnectGrcNativePlugin extends Plugin {
                 if (fallback != null) {
                     fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     getContext().startActivity(fallback);
-                    ret.put("opened", true);
-                } else {
-                    ret.put("opened", false);
+                    return true;
                 }
             } catch (Exception ignored) {
-                ret.put("opened", false);
             }
         }
-        call.resolve(ret);
+        return false;
     }
 
     @PluginMethod
@@ -112,7 +140,6 @@ public class ConnectGrcNativePlugin extends Plugin {
             return;
         }
 
-        // Check Android 8+ Unknown Sources install permission first
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!getContext().getPackageManager().canRequestPackageInstalls()) {
                 Intent permIntent = new Intent(

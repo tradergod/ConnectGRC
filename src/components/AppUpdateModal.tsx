@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Download,
-  ExternalLink,
   RefreshCw,
   Smartphone,
   Sparkles,
@@ -12,7 +11,7 @@ import {
 } from 'lucide-react';
 import { checkForAppUpdate, installApkUpdate, isAndroidNativeApp } from '@/lib/native/bridge';
 import type { AppUpdateInfo } from '@/lib/types';
-import { APP_VERSION, GITHUB_OWNER, GITHUB_REPO } from '@/lib/app-config';
+import { APP_VERSION } from '@/lib/app-config';
 
 export function AppUpdateModal({ onClose }: { onClose: () => void }) {
   const [checking, setChecking] = useState(true);
@@ -33,7 +32,7 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   async function handleInstallUpdate() {
-    if (!info) return;
+    if (!info || !info.hasUpdate) return;
     setInstalling(true);
     try {
       const res = await installApkUpdate(info);
@@ -57,9 +56,7 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
             </div>
             <div>
               <h2 className="text-base font-black">ConnectGRC 앱 업데이트</h2>
-              <p className="text-[10px] text-slate-500">
-                GitHub Releases · {GITHUB_OWNER}/{GITHUB_REPO}
-              </p>
+              <p className="text-[10px] text-slate-500">공식 버전 확인 및 업데이트</p>
             </div>
           </div>
           <button
@@ -80,7 +77,7 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           <div className="border-l border-slate-200">
-            <div className="text-[10px] font-bold text-slate-400">서버 최신 APK</div>
+            <div className="text-[10px] font-bold text-slate-400">최신 배포 버전</div>
             <div className="mt-0.5 text-base font-black text-[#FF4D2E]">
               {checking ? '확인중...' : `v${info?.latestVersion || APP_VERSION}`}
             </div>
@@ -94,14 +91,14 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
               <div className="rounded-2xl border border-orange-200 bg-orange-50 p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-black text-[#FF4D2E]">
                   <Sparkles className="h-4 w-4" />
-                  <span>새 APK 버전이 출시되었습니다! ({info.releaseName})</span>
+                  <span>새 버전(v{info.latestVersion})이 출시되었습니다!</span>
                 </div>
                 <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-slate-700">
                   {info.releaseNotes}
                 </p>
                 {sizeMb && (
                   <div className="mt-2 text-[10px] font-bold text-slate-500">
-                    파일명: {info.apkFileName} ({sizeMb})
+                    설치 파일 크기: {sizeMb}
                   </div>
                 )}
               </div>
@@ -112,7 +109,7 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
                   <span>현재 최신 버전을 사용 중입니다.</span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-emerald-900/80">
-                  {info.releaseNotes}
+                  동일한 버전이므로 별도 업데이트가 필요하지 않습니다.
                 </p>
               </div>
             )}
@@ -123,9 +120,9 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
-            {/* Action Buttons */}
+            {/* Action Buttons: ONLY show install button when a newer version exists! */}
             <div className="space-y-2">
-              {(info.hasUpdate || info.apkDownloadUrl) && (
+              {info.hasUpdate && info.apkDownloadUrl && (
                 <button
                   type="button"
                   onClick={handleInstallUpdate}
@@ -135,12 +132,10 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
                   <Download className="h-4 w-4" />
                   <span>
                     {installing
-                      ? 'APK 다운로드 중...'
-                      : info.hasUpdate
-                        ? isAndroidNativeApp()
-                          ? `v${info.latestVersion} APK 바로 업데이트 설치`
-                          : `v${info.latestVersion} APK 다운로드`
-                        : `현재 릴리즈 APK (v${info.latestVersion}) 다시 다운로드`}
+                      ? '업데이트 파일 다운로드 중...'
+                      : isAndroidNativeApp()
+                        ? `v${info.latestVersion} 지금 업데이트 설치`
+                        : `v${info.latestVersion} APK 다운로드`}
                   </span>
                 </button>
               )}
@@ -152,17 +147,15 @@ export function AppUpdateModal({ onClose }: { onClose: () => void }) {
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  업데이트 다시 확인
+                  다시 확인
                 </button>
-                <a
-                  href={info.releasePageUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-xs font-extrabold text-slate-700 hover:bg-slate-100"
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl bg-slate-900 py-2.5 text-xs font-extrabold text-white hover:bg-slate-800"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  GitHub Releases
-                </a>
+                  닫기
+                </button>
               </div>
             </div>
           </div>

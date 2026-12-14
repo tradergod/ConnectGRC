@@ -4,7 +4,9 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   getSessionUserId,
   getStorageMode,
+  isDemoMode,
   loadDatabase,
+  loginDemoAccount,
   loginRunnerAccount,
   registerRunnerAccount,
   setSessionUserId,
@@ -24,12 +26,14 @@ interface SignupInput {
 interface ConnectGrcContextValue {
   db: DatabaseState | null;
   storageMode: 'supabase' | 'apk_local';
+  demoMode: boolean;
   loading: boolean;
   isAuthenticated: boolean;
   currentUserId: string;
   currentUser: User | undefined;
   setCurrentUserId: (id: string) => void;
   login: (email: string, password: string) => { user?: User; error?: string };
+  loginDemo: (demoUserId: string) => { user?: User; error?: string };
   signup: (input: SignupInput) => { user?: User; error?: string };
   logout: () => void;
   refresh: () => Promise<void>;
@@ -42,6 +46,7 @@ const ConnectGrcContext = createContext<ConnectGrcContextValue | null>(null);
 export function ConnectGrcProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<DatabaseState | null>(null);
   const [storageMode] = useState<'supabase' | 'apk_local'>(getStorageMode());
+  const [demoMode, setDemoMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sessionUserId, setSessionUserIdState] = useState<string | null>(null);
   const [isDarkRaceMode, setDarkRaceMode] = useState(false);
@@ -49,12 +54,14 @@ export function ConnectGrcProvider({ children }: { children: React.ReactNode }) 
   const refresh = useCallback(async () => {
     const latest = loadDatabase();
     setDb({ ...latest });
+    setDemoMode(isDemoMode());
     setLoading(false);
   }, []);
 
   useEffect(() => {
     const loaded = loadDatabase();
     setDb({ ...loaded });
+    setDemoMode(isDemoMode());
     const savedSession = getSessionUserId();
     if (savedSession && loaded.users.some((u) => u.id === savedSession)) {
       setSessionUserIdState(savedSession);
@@ -72,6 +79,17 @@ export function ConnectGrcProvider({ children }: { children: React.ReactNode }) 
     const res = loginRunnerAccount(email, password);
     if (res.user) {
       setSessionUserIdState(res.user.id);
+      setDemoMode(isDemoMode());
+      setDb({ ...loadDatabase() });
+    }
+    return res;
+  }, []);
+
+  const loginDemo = useCallback((demoUserId: string) => {
+    const res = loginDemoAccount(demoUserId);
+    if (res.user) {
+      setSessionUserIdState(res.user.id);
+      setDemoMode(true);
       setDb({ ...loadDatabase() });
     }
     return res;
@@ -81,6 +99,7 @@ export function ConnectGrcProvider({ children }: { children: React.ReactNode }) 
     const res = registerRunnerAccount(input);
     if (res.user) {
       setSessionUserIdState(res.user.id);
+      setDemoMode(false);
       setDb({ ...loadDatabase() });
     }
     return res;
@@ -99,12 +118,14 @@ export function ConnectGrcProvider({ children }: { children: React.ReactNode }) 
       value={{
         db,
         storageMode,
+        demoMode,
         loading,
         isAuthenticated,
         currentUserId: currentUser?.id ?? '',
         currentUser,
         setCurrentUserId,
         login,
+        loginDemo,
         signup,
         logout,
         refresh,

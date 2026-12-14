@@ -1,5 +1,5 @@
-export const APP_VERSION = '1.0.0';
-export const APP_VERSION_CODE = 100;
+export const APP_VERSION = '1.0.1';
+export const APP_VERSION_CODE = 101;
 export const GITHUB_OWNER = 'tradergod';
 export const GITHUB_REPO = 'ConnectGRC';
 export const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;

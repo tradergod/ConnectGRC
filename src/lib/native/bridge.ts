@@ -6,8 +6,29 @@ import {
   GITHUB_RELEASES_API,
   GITHUB_RELEASES_PAGE,
 } from '../app-config';
-import type { AppUpdateInfo, WatchBrand } from '../types';
+import type { AppUpdateInfo, SportType, WatchBrand } from '../types';
 import { WATCH_META } from '../format';
+
+export interface HealthConnectWorkoutDto {
+  id: string;
+  sportType: SportType;
+  title: string;
+  startedAt: string;
+  durationSec: number;
+  distanceKm: number;
+  avgHr?: number;
+  maxHr?: number;
+  calories?: number;
+  steps?: number;
+  sourceApp?: string;
+}
+
+export interface HealthConnectSyncResponse {
+  status: 'synced' | 'permission_required' | 'unavailable' | 'empty' | 'error';
+  message: string;
+  daysScanned?: number;
+  workouts: HealthConnectWorkoutDto[];
+}
 
 interface NativePluginBridge {
   getInstalledVersion?: () => Promise<{ versionName: string; versionCode: number }>;
@@ -21,6 +42,7 @@ interface NativePluginBridge {
   }>;
   openCompanionApp?: (opts: { packageName: string }) => Promise<{ opened: boolean }>;
   openHealthConnectSettings?: () => Promise<{ opened: boolean }>;
+  readHealthConnectWorkouts?: (opts: { days: number }) => Promise<HealthConnectSyncResponse>;
 }
 
 function getCapacitorNativePlugin(): NativePluginBridge | null {
@@ -66,11 +88,8 @@ export async function checkForAppUpdate(): Promise<AppUpdateInfo> {
         currentVersion,
         latestVersion: currentVersion,
         hasUpdate: false,
-        releaseName: `v${currentVersion} (최신 버전)`,
-        releaseNotes:
-          res.status === 404
-            ? 'GitHub Releases에 아직 새로운 태그가 등록되지 않았거나 현재 최신 버전입니다.'
-            : `업데이트 서버 응답 확인 필요 (HTTP ${res.status})`,
+        releaseName: `v${currentVersion}`,
+        releaseNotes: '현재 최신 버전을 사용 중입니다.',
         releasePageUrl: GITHUB_RELEASES_PAGE,
       };
     }
@@ -91,7 +110,7 @@ export async function checkForAppUpdate(): Promise<AppUpdateInfo> {
       latestVersion,
       hasUpdate,
       releaseName: String(data.name || tagName),
-      releaseNotes: String(data.body || '최신 ConnectGRC 안드로이드 APK 릴리즈입니다.'),
+      releaseNotes: String(data.body || '최신 ConnectGRC 안드로이드 업데이트입니다.'),
       publishedAt: data.published_at,
       apkDownloadUrl: apkAsset?.browser_download_url,
       apkFileName: apkAsset?.name || `ConnectGRC-v${latestVersion}.apk`,
@@ -104,19 +123,21 @@ export async function checkForAppUpdate(): Promise<AppUpdateInfo> {
       latestVersion: currentVersion,
       hasUpdate: false,
       releaseName: `v${currentVersion}`,
-      releaseNotes: '네트워크 연결을 확인한 뒤 다시 업데이트를 체크해 주세요.',
+      releaseNotes: '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
       releasePageUrl: GITHUB_RELEASES_PAGE,
     };
   }
 }
 
-/** Trigger native Android APK download + package installer, or browser download fallback */
 export async function installApkUpdate(info: AppUpdateInfo): Promise<{ ok: boolean; message: string }> {
-  const url = info.apkDownloadUrl || info.releasePageUrl;
+  const url = info.apkDownloadUrl;
+  if (!url) {
+    return { ok: false, message: '업데이트 설치 파일이 아직 준비되지 않았습니다.' };
+  }
   const fileName = info.apkFileName || `ConnectGRC-v${info.latestVersion}.apk`;
 
   const native = getCapacitorNativePlugin();
-  if (native?.downloadAndInstallApk && info.apkDownloadUrl) {
+  if (native?.downloadAndInstallApk) {
     try {
       const res = await native.downloadAndInstallApk({ url, fileName });
       return {
@@ -132,13 +153,12 @@ export async function installApkUpdate(info: AppUpdateInfo): Promise<{ ok: boole
     }
   }
 
-  // Browser / fallback direct download
   if (typeof window !== 'undefined') {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
   return {
     ok: true,
-    message: '브라우저에서 최신 APK 다운로드를 열었습니다. 다운로드된 APK를 탭해 설치하세요.',
+    message: '브라우저에서 업데이트 APK 다운로드를 시작했습니다.',
   };
 }
 
@@ -169,6 +189,40 @@ export async function detectWatchCompanionApps(): Promise<WatchAppEnvironment> {
     galaxyWearableInstalled: false,
     stravaInstalled: false,
   };
+}
+
+/** Read REAL workouts from Android Health Connect (last N days, default 30 days). Never fabricates fake records! */
+export async function syncRealHealthConnectWorkouts(days = 30): Promise<HealthConnectSyncResponse> {
+  const native = getCapacitorNativePlugin();
+  if (!native?.readHealthConnectWorkouts) {
+    return {
+      status: 'unavailable',
+      message:
+        'Android APK 앱 환경에서 실행 시 단말의 Health Connect(가민 Connect · 삼성헬스 연동 데이터, 최근 30일)를 직접 읽어옵니다. 웹 미리보기에서는 .GPX/.TCX 파일 업로드 또는 수동 등록을 사용해 주세요.',
+      daysScanned: days,
+      workouts: [],
+    };
+  }
+
+  try {
+    const res = await native.readHealthConnectWorkouts({ days });
+    return {
+      status: res?.status || 'empty',
+      message: res?.message || 'Health Connect 동기화 완료',
+      daysScanned: res?.daysScanned ?? days,
+      workouts: Array.isArray(res?.workouts) ? res.workouts : [],
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      message:
+        err instanceof Error
+          ? `Health Connect 읽기 오류: ${err.message}`
+          : 'Health Connect 데이터를 읽는 중 오류가 발생했습니다.',
+      daysScanned: days,
+      workouts: [],
+    };
+  }
 }
 
 export async function launchWatchCompanionApp(brand: WatchBrand): Promise<boolean> {

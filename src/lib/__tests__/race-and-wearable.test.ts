@@ -11,6 +11,8 @@ import {
 import { buildSampleGarminGpx, parseGpxContent, parseTcxContent } from '../wearable/parsers';
 import { compareSemver } from '../app-config';
 import { SHOE_GRADE_ORDER, STAFF_ROLE_META } from '../format';
+import { stripSeedData } from '../client-api';
+import { createSeedDatabase } from '../db/seed';
 import type { RaceEntry, RoutePoint, Workout } from '../types';
 
 describe('Chip-less Race Engine & GPS Math', () => {
@@ -245,5 +247,33 @@ describe('App Updater SemVer & GRC Grade/Role Policy', () => {
     expect(STAFF_ROLE_META.manager.canApproveGrades).toBe(true);
     expect(STAFF_ROLE_META.manager.canAssignManagers).toBe(false);
     expect(STAFF_ROLE_META.member.canApproveGrades).toBe(false);
+  });
+
+  it('strips all fake seed data while preserving real signed-up user data', () => {
+    const seeded = createSeedDatabase();
+    seeded.users.push({
+      id: 'u_real_123',
+      email: 'real@grc.kr',
+      password: 'pw',
+      name: '실제러너',
+      nickname: '구미실전',
+      clubName: 'GRC (구미 러닝 크루)',
+      avatarInitials: '러너',
+      avatarColor: '#FF4D2E',
+      watchBrand: 'garmin',
+      shoeGrade: 'straw_sandal',
+      staffRole: 'member',
+      restingHr: 55,
+      maxHr: 190,
+      weeklyGoalKm: 20,
+      createdAt: new Date().toISOString(),
+    });
+    const cleaned = stripSeedData(seeded);
+    expect(cleaned.users.map((u) => u.id)).toEqual(['u_real_123']);
+    expect(cleaned.races).toHaveLength(0);
+    expect(cleaned.raceEntries).toHaveLength(0);
+    expect(cleaned.workouts).toHaveLength(0);
+    expect(cleaned.feedPosts).toHaveLength(0);
+    expect(cleaned.comments).toHaveLength(0);
   });
 });
